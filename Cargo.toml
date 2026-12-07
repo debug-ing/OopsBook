@@ -7,3 +7,7 @@ edition = "2024"
 clap = { version = "4", features = ["derive"] }
 rand = "0.9"
 libc = "0.2"
+
+[[bin]]
+name = "house_rapair_rust"
+path = "src/main.rs"
