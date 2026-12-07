@@ -1,7 +1,10 @@
 use libc::*;
 use std::mem::size_of;
-use std::ptr;
+use std::{ptr};
 use rand::prelude::SliceRandom;
+use crate::shared_array::SharedArray;
+
+pub const CENTER_PATH: [i32; 9] = [16, 17, 18, 25, 24, 23, 30, 31, 32];
 
 pub const MAX_PROCESSES: usize = 4;
 pub const MAX_POINTS: usize = 49;
@@ -20,7 +23,172 @@ pub struct SharedProcess {
     pub count: usize,
     pub broken_count: usize,
     pub moves_count: i32,
-    // pub visited_points: HashMap<i32, bool>,
+    pub visited_points: SharedArray,
+}
+impl SharedProcess {
+    pub fn move_process(
+        &mut self,
+        points: &mut [SharedPoint; MAX_POINTS],
+        process_index: usize,
+    ) {
+        let old_point = self.point;
+
+        // Remove process from previous point
+        if old_point >= 0 && (old_point as usize) < MAX_POINTS {
+            let old = &mut points[old_point as usize];
+
+            if old.owner == process_index as i32 {
+                old.owner = -1;
+            }
+        }
+
+        // Move to next point.
+        // -1 means that no next point has been selected yet.
+        if self.next_point >= 0 && (self.next_point as usize) < MAX_POINTS {
+            self.point = self.next_point;
+        }
+
+        // Register process in new point
+        if self.point >= 0 && (self.point as usize) < MAX_POINTS {
+            points[self.point as usize].owner = process_index as i32;
+        }
+    }
+
+    pub fn handle_point_visit(
+        &mut self,
+        points: &mut [SharedPoint; MAX_POINTS],
+        process_index: usize,
+    ) {
+        const NOTE_POINTS: [i32; 4] = [16, 18, 30, 32];
+
+        
+        if self.point < 0 || self.point as usize >= MAX_POINTS {
+            return;
+        }
+
+        
+        let point = &mut points[self.point as usize];
+
+        
+        // Check process existence and point status
+        // let exists = point.notes[process_index] > 0;
+        let status = point.status;
+
+
+
+        // Repair point
+        if !status {
+            point.status = true;
+            self.count_me += 1;
+
+            if self.count > 0 {
+                self.count -= 1;
+            }
+        }
+
+        // Handle note points
+        if NOTE_POINTS.contains(&self.point) {
+            point.notes[process_index] = self.count_me;
+
+            let sum_notes: usize = point.notes.iter().sum();
+
+            if sum_notes == self.broken_count {
+                self.count = 0;
+            } else {
+                // FIXME: fix count live
+            }
+        }
+    }
+
+    pub fn check_is_finish(&self) -> bool {
+        self.count == 0
+    }
+
+    pub fn process(
+        &mut self,
+        points: &mut [SharedPoint; MAX_POINTS],
+        process_index: usize,
+    ) -> bool {
+        self.move_process(points, process_index);
+        self.handle_point_visit(points, process_index);
+        self.check_is_finish()
+    }
+}
+
+
+impl SharedProcess {
+    pub fn get_id(&self) -> &str {
+        let end = self.id.iter()
+            .position(|&b| b == 0)
+            .unwrap_or(ID_LEN);
+
+        std::str::from_utf8(&self.id[..end]).unwrap_or("")
+    }
+
+    pub fn select_next_point_with_path(&mut self) {
+        if !self.is_center_point() {
+            self.next_point = self
+                .get_next_point(self.point)
+                .unwrap_or(self.point);
+        } else {
+            self.next_point = self
+                .get_next_center_point()
+                .unwrap_or(self.point);
+        }
+    }
+
+    pub fn get_center_paths(&self) -> [[i32; 9]; 4] {
+        [
+            [16, 17, 18, 25, 32, 31, 30, 23, 16],
+            [18, 25, 32, 31, 30, 23, 24, 17, 18],
+            [30, 23, 16, 17, 24, 25, 32, 31, 30],
+            [32, 31, 24, 23, 16, 17, 18, 25, 32],
+        ]
+    }
+
+    pub fn get_process_path(&self) -> Vec<i32> {
+        match self.get_id() {
+            "p1" => vec![0, 1, 2, 3, 10, 9, 8, 7, 14, 15, 16],
+            "p2" => vec![6, 5, 4, 11, 12, 13, 20, 27, 26, 19, 18],
+            "p3" => vec![42, 35, 28, 21, 22, 29, 36, 43, 44, 37, 30],
+            "p4" => vec![48, 47, 46, 45, 38, 39, 40, 41, 34, 33, 32],
+            _ => vec![],
+        }
+    }
+
+    pub fn get_next_point(&self, current: i32) -> Option<i32> {
+        let path = self.get_process_path();
+
+        let index = path.iter().position(|&point| point == current)?;
+
+        path.get(index + 1).copied()
+    }
+
+    pub fn add_move(&mut self) {
+        self.moves_count += 1;
+    }
+
+    pub fn get_next_center_point(&self) -> Option<i32> {
+        let paths = self.get_center_paths();
+
+        let path_index = match self.get_id() {
+            "p1" => 0,
+            "p2" => 1,
+            "p3" => 2,
+            "p4" => 3,
+            _ => return None,
+        };
+
+        let path = &paths[path_index];
+
+        let index = path.iter().position(|&p| p == self.point)?;
+
+        Some(path[(index + 1) % path.len()])
+    }
+
+    pub fn is_center_point(&self) -> bool {
+        CENTER_PATH.contains(&self.point)
+    }
 }
 
 #[repr(C)]
@@ -152,12 +320,17 @@ impl SharedMemory {
                 count,
                 broken_count,
                 moves_count,
+                visited_points: SharedArray::new(),
             };
 
             self.points[point as usize].owner = process_id as i32;
             
             pthread_mutex_unlock(&mut self.mutex);
         }
+    }
+
+    pub fn len_process_in_world(&self) -> usize {
+        self.processes.len()    
     }
 }
 
