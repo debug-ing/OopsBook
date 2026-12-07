@@ -9,33 +9,14 @@ A fun Rust-based house management system for tracking healthy and broken houses,
 ## Features
 
 - Modular and organized project structure
-- Thread synchronization using `DynamicBarrier`
+- Process synchronization using `DynamicBarrier`
+- Multi-process management using `fork()`
 - Process management and movement tracking
+- Shared memory for inter-process communication
 - Point management and repair mechanisms
 - Random broken-point generation
 - Unit and integration tests
-
-## Project Structure
-
-```text
-.
-├── Cargo.lock
-├── Cargo.toml
-├── .gitignore
-├── Makefile
-├── README.md
-├── src
-│   ├── colors.rs
-│   ├── dynamic_barrier.rs
-│   ├── lib.rs
-│   ├── macros.rs
-│   ├── main.rs
-│   ├── point.rs
-│   ├── process.rs
-│   └── world.rs
-└── tests
-    └── world_integration_test.rs
-```
+- Child process lifecycle and termination monitoring
 
 ## Requirements
 
