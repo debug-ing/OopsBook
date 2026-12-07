@@ -62,7 +62,6 @@ impl DynamicBarrier {
     }
 
     pub fn update_count(&self, new_count: u32) {
-        assert!(new_count > 0);
 
         loop {
             let old = self.state.load(Ordering::Acquire);
