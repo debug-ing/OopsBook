@@ -1,8 +1,6 @@
 use std::{print, println};
-
 use house_rapair_rust::shared_memory::{SharedMemory, create_shared_memory,MAX_PROCESSES};
 use house_rapair_rust::dynamic_barrier_process::DynamicBarrier;
-use libc::*;
 use clap::Parser;
 
 
