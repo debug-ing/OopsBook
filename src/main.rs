@@ -10,6 +10,9 @@ use clap::Parser;
 struct Args {
     #[arg(short, long, default_value_t = 12)]
     size: usize,
+
+    #[arg(short = 'v', long = "verbose", default_value_t = false)]
+    verbose: bool,
 }
 
 
@@ -169,15 +172,24 @@ fn main() {
         }
         
         
-        let logger_shared = shared as usize;
+        let _logger = if args.verbose {
+            let logger_shared = shared as usize;
 
-        let logger = std::thread::spawn(move || {
-            let shared: *mut SharedMemory = logger_shared as *mut SharedMemory;
-            loop {
-                print_state_color(shared);
-                std::thread::sleep(std::time::Duration::from_millis(500));
-            }
-        });
+            Some(std::thread::spawn(move || {
+                let shared: *mut SharedMemory =
+                    logger_shared as *mut SharedMemory;
+
+                loop {
+                    print_state_color(shared);
+
+                    std::thread::sleep(
+                        std::time::Duration::from_millis(500)
+                    );
+                }
+            }))
+        } else {
+            None
+        };
         
         // Parent waits for children
         for _ in 0..process_count {
@@ -191,7 +203,10 @@ fn main() {
             std::mem::size_of::<DynamicBarrier>(),
         );
         // after all done print final state
-        print_state_color(shared);
+        if args.verbose {
+            print_state_color(shared);
+        }
+        
 
     }
 }
